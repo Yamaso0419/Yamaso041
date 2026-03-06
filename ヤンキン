@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YANKEY ESCAPE | 逃走中</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+        }
+
+        #game-wrapper {
+            position: relative;
+            border: 4px solid #444;
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.2);
+        }
+
+        canvas {
+            display: block;
+            background: #111; /* アスファルトの色 */
+        }
+
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 18px;
+            text-shadow: 2px 2px #000;
+            pointer-events: none;
+        }
+
+        #msg-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        h1 { color: #ff3e3e; margin-bottom: 10px; }
+        p { margin-bottom: 20px; }
+        
+        button {
+            padding: 12px 30px;
+            font-size: 18px;
+            background: #ff3e3e;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover { background: #ff0000; }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <div id="ui">SCORE: <span id="score">0</span></div>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="msg-screen">
+        <h1 id="title">夜路地の逃走劇</h1>
+        <p id="desc">ヤンキーに捕まらずにコインを集めろ！<br>(マウス or タッチで移動)</p>
+        <button onclick="startGame()">逃走開始</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('score');
+    const msgScreen = document.getElementById('msg-screen');
+    const titleText = document.getElementById('title');
+
+    // 設定
+    let score = 0;
+    let gameActive = false;
+    const canvasSize = 400;
+    canvas.width = canvasSize;
+    canvas.height = canvasSize;
+
+    // プレイヤー（あなた）
+    const player = {
+        x: 200, y: 200, size: 15, color: '#38bdf8', speed: 0.15
+    };
+
+    let mouse = { x: 200, y: 200 };
+
+    // ヤンキー（敵）
+    let enemies = [];
+    // コイン
+    let coin = { x: 0, y: 0, size: 8 };
+
+    function spawnEnemy() {
+        const side = Math.floor(Math.random() * 4);
+        let x, y;
+        if(side === 0) { x = Math.random()*canvasSize; y = -20; }
+        else if(side === 1) { x = canvasSize+20; y = Math.random()*canvasSize; }
+        else if(side === 2) { x = Math.random()*canvasSize; y = canvasSize+20; }
+        else { x = -20; y = Math.random()*canvasSize; }
+
+        enemies.push({
+            x: x,
+            y: y,
+            size: 18,
+            speed: 1.2 + (score / 500), // スコアが上がると速くなる
+            color: '#ff3e3e'
+        });
+    }
+
+    function spawnCoin() {
+        coin.x = 30 + Math.random() * (canvasSize - 60);
+        coin.y = 30 + Math.random() * (canvasSize - 60);
+    }
+
+    function startGame() {
+        score = 0;
+        scoreElement.innerText = score;
+        enemies = [];
+        player.x = 200;
+        player.y = 200;
+        spawnCoin();
+        spawnEnemy();
+        gameActive = true;
+        msgScreen.style.display = 'none';
+        requestAnimationFrame(update);
+    }
+
+    function update() {
+        if (!gameActive) return;
+
+        // 描画クリア
+        ctx.fillStyle = '#111';
+        ctx.fillRect(0, 0, canvasSize, canvasSize);
+
+        // 背景のグリッド（路地感）
+        ctx.strokeStyle = '#222';
+        for(let i=0; i<canvasSize; i+=40){
+            ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,canvasSize); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(canvasSize,i); ctx.stroke();
+        }
+
+        // プレイヤー移動 (マウスに追従)
+        player.x += (mouse.x - player.x) * player.speed;
+        player.y += (mouse.y - player.y) * player.speed;
+
+        // プレイヤー描画
+        ctx.fillStyle = player.color;
+        ctx.shadowBlur = 10; ctx.shadowColor = player.color;
+        ctx.fillRect(player.x - player.size/2, player.y - player.size/2, player.size, player.size);
+        ctx.shadowBlur = 0;
+
+        // コイン描画
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(coin.x, coin.y, coin.size, 0, Math.PI*2);
+        ctx.fill();
+
+        // コイン取得判定
+        const distCoin = Math.hypot(player.x - coin.x, player.y - coin.y);
+        if (distCoin < player.size) {
+            score += 100;
+            scoreElement.innerText = score;
+            spawnCoin();
+            if(score % 200 === 0) spawnEnemy(); // 200点ごとに敵増加
+        }
+
+        // ヤンキーの動きと描画
+        enemies.forEach((en, index) => {
+            const angle = Math.atan2(player.y - en.y, player.x - en.x);
+            en.x += Math.cos(angle) * en.speed;
+            en.y += Math.sin(angle) * en.speed;
+
+            ctx.fillStyle = en.color;
+            ctx.shadowBlur = 5; ctx.shadowColor = 'red';
+            // ヤンキーの形（ちょっと怖い四角）
+            ctx.fillRect(en.x - en.size/2, en.y - en.size/2, en.size, en.size);
+            // メンチを切ってる目
+            ctx.fillStyle = 'white';
+            ctx.fillRect(en.x - 6, en.y - 4, 4, 2);
+            ctx.fillRect(en.x + 2, en.y - 4, 4, 2);
+            ctx.shadowBlur = 0;
+
+            // 当たり判定
+            const dist = Math.hypot(player.x - en.x, player.y - en.y);
+            if (dist < (player.size/2 + en.size/2)) {
+                gameOver();
+            }
+        });
+
+        requestAnimationFrame(update);
+    }
+
+    function gameOver() {
+        gameActive = false;
+        titleText.innerText = "捕まったわ...";
+        msgScreen.style.display = 'flex';
+    }
+
+    // 操作イベント
+    const handleMove = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        mouse.x = clientX - rect.left;
+        mouse.y = clientY - rect.top;
+    };
+
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('touchmove', (e) => {
+        handleMove(e);
+        e.preventDefault();
+    }, {passive: false});
+
+</script>
+</body>
+</html>
